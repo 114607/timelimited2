@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>廢棄醫院脫出 - 雷達潛行行動版</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+            padding: 15px;
+            z-index: 2;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            transform: translate(-50%, -50%);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #ff3333;
+            font-size: 16px;
+            font-weight: bold;
+            text-shadow: 0 0 5px #000;
+            width: 100%;
+        }
+
+        #timer-display {
+            color: #ffffff;
+            background: rgba(255, 0, 0, 0.2);
+            padding: 4px 10px;
+            border: 1px solid #ff3333;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+
+        #stealth-status {
+            position: absolute;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #00ff00;
+            font-size: 14px;
+            font-weight: bold;
+            text-shadow: 0 0 5px #000;
+            text-align: center;
+            width: 90%;
+        }
+
+        #minimap {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            background: rgba(0, 10, 0, 0.65);
+            border: 2px solid #00ff00;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.2);
+            border-radius: 4px;
+            width: 110px;
+            height: 110px;
+            z-index: 3;
+        }
+
+        #interaction-prompt {
+            position: absolute;
+            bottom: 35%;
+            width: 100%;
+            text-align: center;
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 0 8px #ff0000;
+            display: none;
+        }
+
+        /* 📱 手機虛擬按鍵與搖桿樣式 */
+        .touch-zone {
+            position: absolute;
+            bottom: 30px;
+            width: 110px;
+            height: 110px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px dashed rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            z-index: 4;
+            display: none; /* 由 JS 偵測為手機時顯示 */
+        }
+        #joystick-left-zone { left: 30px; border-color: rgba(0, 255, 0, 0.4); }
+        #joystick-right-zone { right: 30px; bottom: 145px; border-color: rgba(255, 0, 0, 0.4); }
+
+        .joystick-stick {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 45px;
+            height: 45px;
+            margin-top: -22.5px;
+            margin-left: -22.5px;
+            border-radius: 50%;
+            transition: background 0.1s;
+        }
+        #joystick-left { background: rgba(0, 255, 0, 0.35); border: 2px solid #00ff00; }
+        #joystick-right { background: rgba(255, 0, 0, 0.35); border: 2px solid #ff3333; }
+
+        .action-btn {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            font-weight: bold;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 5;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            font-size: 14px;
+        }
+        #btn-sneak {
+            left: 160px;
+            bottom: 45px;
+            background: rgba(0, 255, 0, 0.2);
+            border: 2px solid #00ff00;
+            color: #00ff00;
+        }
+        #btn-interact {
+            right: 150px;
+            bottom: 45px;
+            background: rgba(255, 200, 0, 0.2);
+            border: 2px solid #ffd700;
+            color: #ffd700;
+        }
+
+        /* 覆蓋選單與結算 */
+        .overlay-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            text-align: center;
+            z-index: 10;
+            box-sizing: border-box;
+            padding: 20px;
+        }
+
+        .overlay-screen h1 {
+            font-size: 28px;
+            color: #ff3333;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px #ff0000;
+        }
+
+        .overlay-screen p {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #ccc;
+            margin-bottom: 20px;
+            max-width: 500px;
+        }
+
+        .final-time {
+            font-size: 20px;
+            color: #ffff00;
+            font-weight: bold;
+            margin: 10px 0;
+            text-shadow: 0 0 8px rgba(255, 255, 0, 0.5);
+        }
+
+        .btn {
+            padding: 10px 24px;
+            background: #222;
+            border: 2px solid #ff3333;
+            color: #ff3333;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            background: #ff3333;
+            color: #000;
+            box-shadow: 0 0 15px #ff3333;
+        }
+
+        #game-over-screen, #win-screen { display: none; }
+        #game-over-screen h1 { text-shadow: 0 0 20px #ff0000; color: #ff0000; }
+        #win-screen h1 { text-shadow: 0 0 20px #00ff00; color: #00ff00; border-color: #00ff00; }
+
+        @media(min-width: 768px) {
+            .overlay-screen h1 { font-size: 42px; }
+            .overlay-screen p { font-size: 16px; }
+            .hud-top { font-size: 20px; }
+            #minimap { width: 168px; height: 168px; }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <div class="hud-top">
+            <div id="objective">尋找 3 把黃金鑰匙</div>
+            <div id="timer-display">時間: 00:00.00</div>
+            <div id="clues-counter">鑰匙: 0 / 3</div>
+        </div>
+        <div id="crosshair"></div>
+        <div id="stealth-status">狀態：站立（移動會發出聲音）</div>
+        <div id="interaction-prompt">按 [ E ] 或動作鈕拾取</div>
+    </div>
+
+    <canvas id="minimap" width="168" height="168"></canvas>
+
+    <!-- 📱 手機專用 UI 元素 -->
+    <div id="joystick-left-zone" class="touch-zone"><div id="joystick-left" class="joystick-stick"></div></div>
+    <div id="joystick-right-zone" class="touch-zone"><div id="joystick-right" class="joystick-stick"></div></div>
+    <div id="btn-sneak" class="action-btn">潛 行</div>
+    <div id="btn-interact" class="action-btn">E 動作</div>
+
+    <div id="start-screen" class="overlay-screen">
+        <h1>廢棄醫院：雷達潛行</h1>
+        <p>
+            醫院深處有一隻盲眼獵殺者...牠看不見，但能聽見任何腳步聲！<br>
+            幸運的是，你手上的生命探測儀成功捕捉到了牠的訊號。<br><br>
+            <b>【生存法則】</b><br>
+            1. 觀察右下角雷達：<b>🟢 你，🔴 鬼</b>。<br>
+            2. 鬼的速度較慢，但如果你大搖大擺走路，牠會循聲發狂衝過來！<br>
+            3. <b>【關鍵】移動時必須切換至「潛行」狀態</b>，此時移動完全無聲。<br><br>
+            <b>【操作說明】</b><br>
+            <b>電腦</b>：WASD 移動，滑鼠控制視角，長按 Shift 潛行，E 鍵互動。<br>
+            <b>手機</b>：左搖桿移動，右搖桿旋轉視角，點擊【潛行】切換狀態，靠近物品點擊【E動作】。
+        </p>
+        <div class="btn">啟動雷達進入</div>
+    </div>
+
+    <div id="game-over-screen" class="overlay-screen">
+        <h1>你被抓到了...</h1>
+        <p>雷達訊號終止。你在黑暗中被盲屍徹底撕碎。</p>
+        <div id="fail-time-display" class="final-time"></div>
+        <div class="btn" onclick="window.location.reload()">重新挑戰</div>
+    </div>
+
+    <div id="win-screen" class="overlay-screen">
+        <h1>成功逃脫！</h1>
+        <p>看著雷達上被你耍得團團轉的紅點，你順利逃回了安全世界！</p>
+        <div id="win-time-display" class="final-time"></div>
+        <div class="btn" onclick="window.location.reload()">再次挑戰</div>
+    </div>
+
+    <script>
+        if (typeof THREE === 'undefined') { alert("❌ 錯誤：無法載入引擎！"); }
+
+        // --- 遊戲變數 ---
+        let scene, camera, renderer;
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let turnLeft = false, turnRight = false, lookUp = false, lookDown = false;
+        let isSneaking = false; 
+        let prevTime = performance.now();
+        
+        let flashlight, ambientLight;
+        let walls = [];
+        let clues = []; 
+        let monster, escapeDoor;
+        let monsterTargetPos = new THREE.Vector3(); 
+        let minimapCanvas, minimapCtx;
+        
+        let pitch = 0, yaw = 0;   
+        let isGameRunning = false;
+        let isMouseLocked = false;
+
+        let gameElapsedTime = 0;
+        let isTimerStarted = false;
+
+        // 虛擬搖桿移動數據
+        let joystickMoveVector = { x: 0, y: 0 };
+        let joystickLookVector = { x: 0, y: 0 };
+        let isTouchDevice = false;
+
+        let gameState = { cluesFound: 0, totalClues: 3, isGameOver: false, hasEscaped: false };
+
+        const MAP_SIZE = 14;
+        const GRID_UNIT = 6; 
+        const mapGrid = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,1,0,0,0,0,1,0,0,0,1],
+            [1,0,1,0,1,0,1,1,0,1,0,1,0,1],
+            [1,0,1,0,0,0,0,1,0,0,0,1,0,1],
+            [1,0,1,1,1,1,0,1,1,1,1,1,0,1],
+            [1,0,0,0,0,1,0,0,0,0,0,1,0,1],
+            [1,1,1,0,0,1,1,1,1,0,0,1,0,1],
+            [1,0,0,0,0,0,0,1,1,0,0,0,0,1], 
+            [1,0,1,1,1,1,1,0,1,1,1,1,0,1],
+            [1,0,1,0,0,0,1,0,0,0,0,1,0,1],
+            [1,0,1,0,1,0,1,1,1,1,0,1,0,1],
+            [1,0,0,0,1,0,0,0,0,1,0,0,0,1],
+            [1,0,1,0,1,1,1,0,1,1,1,1,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1] 
+        ];
+
+        const raycaster = new THREE.Raycaster();
+        const mouseCenter = new THREE.Vector2(0, 0); 
+        let closestInteractiveObj = null;
+
+        init();
+        setupTouchControls();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x020202);
+            scene.fog = new THREE.FogExp2(0x020202, 0.13); 
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(GRID_UNIT * 1.5, 2, GRID_UNIT * 1.5); 
+            camera.rotation.order = 'YXZ'; 
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            minimapCanvas = document.getElementById('minimap');
+            minimapCtx = minimapCanvas.getContext('2d');
+
+            const startScreen = document.getElementById('start-screen');
+            startScreen.addEventListener('click', () => {
+                startScreen.style.display = 'none';
+                isGameRunning = true;
+                checkAndStartTimer();
+                // 僅在非觸控裝置嘗試鎖定滑鼠
+                if(!isTouchDevice) {
+                    try {
+                        document.body.requestPointerLock = document.body.requestPointerLock || document.body.mozRequestPointerLock;
+                        if (document.body.requestPointerLock) document.body.requestPointerLock();
+                    } catch(e) {}
+                }
+            });
+
+            document.addEventListener('pointerlockchange', () => {
+                if (document.pointerLockElement === document.body) {
+                    isMouseLocked = true;
+                } else {
+                    isMouseLocked = false;
+                    if (!gameState.isGameOver && !gameState.hasEscaped && !isTouchDevice) {
+                        startScreen.style.display = 'flex';
+                        isGameRunning = false;
+                    }
+                }
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isGameRunning || !isMouseLocked || isTouchDevice) return;
+                yaw -= e.movementX * 0.0025;
+                pitch -= e.movementY * 0.0025;
+                pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+                camera.rotation.set(pitch, yaw, 0);
+            });
+
+            // 鍵盤事件
+            document.addEventListener('keydown', (e) => {
+                if (!isGameRunning) return;
+                switch (e.code) {
+                    case 'KeyW': moveForward = true; checkAndStartTimer(); break;
+                    case 'KeyA': moveLeft = true; checkAndStartTimer(); break;
+                    case 'KeyS': moveBackward = true; checkAndStartTimer(); break;
+                    case 'KeyD': moveRight = true; checkAndStartTimer(); break;
+                    case 'ShiftLeft': case 'ShiftRight': updateSneakState(true); break;
+                    case 'KeyE': interact(); break;
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                switch (e.code) {
+                    case 'KeyW': moveForward = false; break;
+                    case 'KeyA': moveLeft = false; break;
+                    case 'KeyS': moveBackward = false; break;
+                    case 'KeyD': moveRight = false; break;
+                    case 'ShiftLeft': case 'ShiftRight': updateSneakState(false); break;
+                }
+            });
+
+            ambientLight = new THREE.AmbientLight(0x050510); 
+            scene.add(ambientLight);
+
+            flashlight = new THREE.SpotLight(0xfff5df, 4, 22, Math.PI / 5, 0.6, 1);
+            camera.add(flashlight);
+            flashlight.position.set(0, 0, 0);
+            
+            const targetObject = new THREE.Object3D();
+            targetObject.position.set(0, 0, -1);
+            camera.add(targetObject);
+            flashlight.target = targetObject;
+            scene.add(camera);
+
+            buildHospital();
+            window.addEventListener('resize', onWindowResize);
+            onWindowResize();
+        }
+
+        // --- 📱 手機虛擬搖桿核心邏輯 ---
+        function setupTouchControls() {
+            // 偵測是否為觸控裝置
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                isTouchDevice = true;
+                document.getElementById('joystick-left-zone').style.display = 'block';
+                document.getElementById('joystick-right-zone').style.display = 'block';
+                document.getElementById('btn-sneak').style.display = 'flex';
+            }
+
+            // 輔助設定搖桿監聽
+            function createJoystick(zoneId, stickId, callback) {
+                const zone = document.getElementById(zoneId);
+                const stick = document.getElementById(stickId);
+                let maxDistance = 50;
+                let startX = 0, startY = 0;
+
+                zone.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    checkAndStartTimer();
+                    const rect = zone.getBoundingClientRect();
+                    startX = rect.left + rect.width / 2;
+                    startY = rect.top + rect.height / 2;
+                });
+
+                zone.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    let deltaX = touch.clientX - startX;
+                    let deltaY = touch.clientY - startY;
+                    let distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+
+                    if (distance > maxDistance) {
+                        deltaX = (deltaX / distance) * maxDistance;
+                        deltaY = (deltaY / distance) * maxDistance;
+                        distance = maxDistance;
+                    }
+
+                    stick.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+                    callback(deltaX / maxDistance, deltaY / maxDistance);
+                });
+
+                zone.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    stick.style.transform = `translate(0px, 0px)`;
+                    callback(0, 0);
+                });
+            }
+
+            // 左搖桿控制移動
+            createJoystick('joystick-left-zone', 'joystick-left', (nx, ny) => {
+                joystickMoveVector.x = nx;
+                joystickMoveVector.y = ny;
+            });
+
+            // 右搖桿控制視角
+            createJoystick('joystick-right-zone', 'joystick-right', (nx, ny) => {
+                joystickLookVector.x = nx;
+                joystickLookVector.y = ny;
+            });
+
+            // 手機版潛行切換鍵 (Toggle)
+            const sneakBtn = document.getElementById('btn-sneak');
+            sneakBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                updateSneakState(!isSneaking);
+            });
+
+            // 手機版互動按鈕
+            const interactBtn = document.getElementById('btn-interact');
+            interactBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                interact();
+            });
+        }
+
+        function updateSneakState(state) {
+            isSneaking = state;
+            const status = document.getElementById('stealth-status');
+            const sneakBtn = document.getElementById('btn-sneak');
+            if(isSneaking) {
+                status.innerText = "狀態：蹲下潛行（靜音中）";
+                status.style.color = "#00ff00";
+                sneakBtn.style.background = "rgba(0, 255, 0, 0.6)";
+            } else {
+                status.innerText = "狀態：站立（移動會發出聲音！）";
+                status.style.color = "#ff3333";
+                sneakBtn.style.background = "rgba(0, 255, 0, 0.2)";
+            }
+        }
+
+        function checkAndStartTimer() {
+            if (!isTimerStarted && isGameRunning) isTimerStarted = true;
+        }
+
+        function formatTime(secondsTotal) {
+            const minutes = Math.floor(secondsTotal / 60);
+            const seconds = Math.floor(secondsTotal % 60);
+            const milliseconds = Math.floor((secondsTotal % 1) * 100);
+            return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${milliseconds.toString().padStart(2, '0')}`;
+        }
+
+        function buildHospital() {
+            const floorGeo = new THREE.PlaneGeometry(MAP_SIZE * GRID_UNIT, MAP_SIZE * GRID_UNIT);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x151c15, roughness: 0.8 });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.set((MAP_SIZE * GRID_UNIT)/2 - GRID_UNIT/2, 0, (MAP_SIZE * GRID_UNIT)/2 - GRID_UNIT/2);
+            scene.add(floor);
+
+            const wallGeo = new THREE.BoxGeometry(GRID_UNIT, 4.5, GRID_UNIT);
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x223026, roughness: 0.7 });
+
+            createKey(1 * GRID_UNIT, 11 * GRID_UNIT, 1);
+            createKey(11 * GRID_UNIT, 1 * GRID_UNIT, 2);
+            createKey(12 * GRID_UNIT, 11 * GRID_UNIT, 3);
+            createMonster(7 * GRID_UNIT, 7 * GRID_UNIT);
+            createEscapeDoor(7 * GRID_UNIT, 13 * GRID_UNIT);
+
+            for (let z = 0; z < MAP_SIZE; z++) {
+                for (let x = 0; x < MAP_SIZE; x++) {
+                    if (mapGrid[z][x] === 1) {
+                        const wall = new THREE.Mesh(wallGeo, wallMat);
+                        wall.position.set(x * GRID_UNIT, 2.25, z * GRID_UNIT);
+                        scene.add(wall);
+                        walls.push(wall); 
+                    }
+                }
+            }
+        }
+
+        function createKey(x, z, id) {
+            const group = new THREE.Group();
+            const ringGeo = new THREE.TorusGeometry(0.15, 0.05, 4, 8);
+            const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.8 });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.y = 0.3; group.add(ring);
+            const light = new THREE.PointLight(0xffaa00, 0.6, 3);
+            light.position.y = 0.5; group.add(light);
+            group.position.set(x, 0.2, z);
+            group.userData = { isKey: true, id: id };
+            scene.add(group); clues.push(group);
+        }
+
+        function createMonster(x, z) {
+            monster = new THREE.Group();
+            const bodyGeo = new THREE.CylinderGeometry(0.4, 0.2, 3.5, 8);
+            const bodyMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat); body.position.y = 1.75; monster.add(body);
+            monster.position.set(x, 0, z); monsterTargetPos.copy(monster.position); 
+            scene.add(monster);
+        }
+
+        function createEscapeDoor(x, z) {
+            escapeDoor = new THREE.Group();
+            const doorGeo = new THREE.BoxGeometry(3, 4, 0.3);
+            const doorMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.6 });
+            const doorMesh = new THREE.Mesh(doorGeo, doorMat); doorMesh.position.y = 2; escapeDoor.add(doorMesh);
+            const exitLight = new THREE.PointLight(0x00ff00, 0, 8); exitLight.position.set(0, 3.5, -1);
+            escapeDoor.add(exitLight); escapeDoor.userData = { light: exitLight };
+            escapeDoor.position.set(x, 0, z); scene.add(escapeDoor);
+        }
+
+        function checkInteractions() {
+            if (gameState.isGameOver || gameState.hasEscaped) return;
+            raycaster.setFromCamera(mouseCenter, camera);
+            const intersects = raycaster.intersectObjects(clues, true);
+            const prompt = document.getElementById('interaction-prompt');
+            const interactBtn = document.getElementById('btn-interact');
+
+            let active = false;
+            if (intersects.length > 0 && intersects[0].distance < 4) {
+                let obj = intersects[0].object;
+                while (obj.parent && !obj.userData.isKey) obj = obj.parent;
+                closestInteractiveObj = obj;
+                prompt.style.display = 'block';
+                prompt.innerText = "靠近古老鑰匙"; active = true;
+            } else {
+                const doorDist = camera.position.distanceTo(escapeDoor.position);
+                if (doorDist < 4) {
+                    prompt.style.display = 'block';
+                    if (gameState.cluesFound >= gameState.totalClues) {
+                        prompt.innerText = "可以開門逃離了！"; closestInteractiveObj = escapeDoor; active = true;
+                    } else {
+                        prompt.innerText = `大門深鎖。還差 ${gameState.totalClues - gameState.cluesFound} 把鑰匙。`;
+                        closestInteractiveObj = null;
+                    }
+                } else {
+                    closestInteractiveObj = null; prompt.style.display = 'none';
+                }
+            }
+            // 手機版按鍵亮起控制
+            if(isTouchDevice) interactBtn.style.display = active ? 'flex' : 'none';
+        }
+
+        function interact() {
+            if (!closestInteractiveObj) return;
+            if (closestInteractiveObj.userData.isKey) {
+                scene.remove(closestInteractiveObj);
+                clues = clues.filter(c => c !== closestInteractiveObj);
+                gameState.cluesFound++;
+                document.getElementById('clues-counter').innerText = `鑰匙: ${gameState.cluesFound} / ${gameState.totalClues}`;
+                if (gameState.cluesFound === gameState.totalClues) {
+                    document.getElementById('objective').innerText = "集齊！快去大門！";
+                    document.getElementById('objective').style.color = "#00ff00";
+                    escapeDoor.userData.light.intensity = 3;
+                }
+                closestInteractiveObj = null;
+            } 
+            else if (closestInteractiveObj === escapeDoor && gameState.cluesFound >= gameState.totalClues) {
+                gameState.hasEscaped = true; isGameRunning = false;
+                document.getElementById('win-time-display').innerText = `您的逃脫時間：${formatTime(gameElapsedTime)}`;
+                document.getElementById('win-screen').style.display = 'flex';
+            }
+        }
+
+        function checkCollision(nextPos) {
+            const gridX = Math.round(nextPos.x / GRID_UNIT);
+            const gridZ = Math.round(nextPos.z / GRID_UNIT);
+            if (gridX >= 0 && gridX < MAP_SIZE && gridZ >= 0 && gridZ < MAP_SIZE) {
+                if (mapGrid[gridZ][gridX] === 1) return true;
+            }
+            return false;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function updateMinimap() {
+            if (!minimapCtx) return;
+            minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+            const cellSize = minimapCanvas.width / MAP_SIZE;
+            minimapCtx.fillStyle = "rgba(40, 60, 45, 0.8)";
+            for (let z = 0; z < MAP_SIZE; z++) {
+                for (let x = 0; x < MAP_SIZE; x++) {
+                    if (mapGrid[z][x] === 1) minimapCtx.fillRect(x * cellSize, z * cellSize, cellSize - 1, cellSize - 1);
+                }
+            }
+            const pX = camera.position.x / GRID_UNIT, pZ = camera.position.z / GRID_UNIT;
+            minimapCtx.beginPath(); minimapCtx.arc(pX * cellSize, pZ * cellSize, 4, 0, Math.PI * 2);
+            minimapCtx.fillStyle = "#00ff00"; minimapCtx.fill();
+            if (monster) {
+                const mX = monster.position.x / GRID_UNIT, mZ = monster.position.z / GRID_UNIT;
+                minimapCtx.beginPath(); minimapCtx.arc(mX * cellSize, mZ * cellSize, 4, 0, Math.PI * 2);
+                minimapCtx.fillStyle = "#ff0000"; minimapCtx.fill();
+            }
+        }
+
+        // --- 遊戲主迴圈 ---
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!isGameRunning || gameState.isGameOver || gameState.hasEscaped) {
+                prevTime = performance.now(); return;
+            }
+
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+
+            if (isTimerStarted) {
+                gameElapsedTime += delta;
+                document.getElementById('timer-display').innerText = `時間: ${formatTime(gameElapsedTime)}`;
+            }
+
+            // 1. 視角旋轉（融合電腦與手機右搖桿）
+            if (isTouchDevice) {
+                yaw -= joystickLookVector.x * 2.5 * delta;
+                pitch -= joystickLookVector.y * 1.5 * delta;
+            }
+            pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+            camera.rotation.set(pitch, yaw, 0);
+
+            // 2. 身高平滑
+            const targetHeight = isSneaking ? 1.25 : 2.0;
+            camera.position.y += (targetHeight - camera.position.y) * 8.0 * delta;
+
+            // 3. 移動計算向量
+            let moveVec = new THREE.Vector3();
+            let forwardX = -Math.sin(yaw), forwardZ = -Math.cos(yaw);
+            let rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+
+            if (isTouchDevice) {
+                // 手機版搖桿驅動
+                moveVec.x = (rightX * joystickMoveVector.x) + (forwardX * -joystickMoveVector.y);
+                moveVec.z = (rightZ * joystickMoveVector.x) + (forwardZ * -joystickMoveVector.y);
+            } else {
+                // 電腦鍵盤驅動
+                if (moveForward) { moveVec.x += forwardX; moveVec.z += forwardZ; }
+                if (moveBackward) { moveVec.x -= forwardX; moveVec.z -= forwardZ; }
+                if (moveRight) { moveVec.x += rightX; moveVec.z += rightZ; }
+                if (moveLeft) { moveVec.x -= rightX; moveVec.z -= rightZ; }
+            }
+            
+            // 限制長度防止斜走加速
+            if(moveVec.length() > 1) moveVec.normalize();
+
+            const playerSpeed = isSneaking ? 4.5 : 10.0;
+            let currentPos = camera.position.clone();
+
+            currentPos.x += moveVec.x * playerSpeed * delta;
+            if (!checkCollision(currentPos)) camera.position.x = currentPos.x;
+
+            currentPos = camera.position.clone();
+            currentPos.z += moveVec.z * playerSpeed * delta;
+            if (!checkCollision(currentPos)) camera.position.z = currentPos.z;
+
+            // 噪音判定
+            const isMoving = isTouchDevice ? (Math.abs(joystickMoveVector.x) > 0.1 || Math.abs(joystickMoveVector.y) > 0.1) : (moveForward || moveBackward || moveLeft || moveRight);
+            const makesNoise = isMoving && !isSneaking;
+
+            flashlight.intensity = 3.5 + Math.sin(time * 0.05) * 0.3;
+            if (Math.random() < 0.002) flashlight.intensity = 0.1;
+
+            // 4. 鬼
+            if (monster) {
+                const monsterPos = monster.position, playerPos = camera.position;
+                if (makesNoise) { monsterTargetPos.copy(playerPos); monsterTargetPos.y = 0; }
+
+                const distToTarget = monsterPos.distanceTo(monsterTargetPos);
+                if (distToTarget > 0.2) {
+                    const monsterDir = new THREE.Vector3().subVectors(monsterTargetPos, monsterPos);
+                    monsterDir.y = 0; monsterDir.normalize();
+                    monsterPos.add(monsterDir.multiplyScalar(2.2 * delta));
+                }
+
+                if (monsterPos.distanceTo(new THREE.Vector3(playerPos.x, 0, playerPos.z)) < 1.6) {
+                    gameState.isGameOver = true; isGameRunning = false;
+                    document.getElementById('fail-time-display').innerText = `您在暗處存活了：${formatTime(gameElapsedTime)}`;
+                    document.getElementById('game-over-screen').style.display = 'flex';
+                }
+            }
+
+            checkInteractions();
+            updateMinimap();
+
+            prevTime = time;
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
